@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EulerGames · Control de nivel</title>
+  <style>
+    :root {
+      --bg: #20262b;
+      --panel: rgba(242, 246, 248, 0.96);
+      --card: #ffffff;
+      --ink: #19303d;
+      --muted: #61717b;
+      --accent: #177f9f;
+      --blue: #1f91c2;
+      --orange: #d18420;
+      --purple: #7a42d1;
+      --good: #15945b;
+      --bad: #b43a3a;
+      --warn: #b97912;
+      --line: rgba(25, 48, 61, 0.14);
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 18% 10%, rgba(255,255,255,0.10) 0, rgba(255,255,255,0) 26%),
+        linear-gradient(180deg, #3b454d 0%, #2b333a 35%, #1f252b 100%);
+      position: relative;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      z-index: 0;
+    }
+
+    body.state-win::before {
+      opacity: 1;
+      background: radial-gradient(circle at 50% 34%, rgba(76, 255, 160, 0.25), rgba(76,255,160,0.06) 34%, rgba(76,255,160,0) 62%);
+    }
+
+    body.state-fail::before {
+      opacity: 1;
+      background: radial-gradient(circle at 50% 34%, rgba(255, 84, 84, 0.25), rgba(255,84,84,0.06) 34%, rgba(255,84,84,0) 62%);
+    }
+
+    header, main { position: relative; z-index: 1; }
+
+    header {
+      padding: 12px 20px 8px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 2.7vw, 2.35rem);
+      letter-spacing: -0.04em;
+      color: #eef6fa;
+    }
+
+    .subtitle {
+      margin: 6px auto 0;
+      max-width: 980px;
+      color: #cad7df;
+      font-size: 0.98rem;
+    }
+
+    .layout {
+      width: min(1580px, calc(100vw - 28px));
+      margin: 8px auto 24px;
+      display: grid;
+      grid-template-columns: 305px minmax(680px, 1fr) 320px;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .panel, .graph-card {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.72);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    body.state-win .panel, body.state-win .graph-card {
+      box-shadow: 0 0 0 1px rgba(74, 209, 129, 0.16), 0 0 28px rgba(74, 209, 129, 0.18), var(--shadow);
+    }
+
+    body.state-fail .panel, body.state-fail .graph-card {
+      box-shadow: 0 0 0 1px rgba(220, 84, 84, 0.16), 0 0 28px rgba(220, 84, 84, 0.16), var(--shadow);
+    }
+
+    .panel-inner { padding: 16px; }
+
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.13em;
+      color: #477088;
+      font-weight: 850;
+    }
+
+    .hint {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.87rem;
+      line-height: 1.38;
+    }
+
+    .data-card, .result-card, .control-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      padding: 12px 13px;
+      margin-bottom: 10px;
+    }
+
+    .data-card h3, .result-card h3, .control-card h3 {
+      margin: 0 0 9px;
+      font-size: 0.95rem;
+      color: #123149;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px dashed rgba(23, 50, 71, 0.12);
+      padding: 7px 0;
+      font-size: 0.92rem;
+    }
+
+    .row:first-of-type { border-top: 0; }
+    .row span:first-child { color: var(--muted); }
+    .row span:last-child { font-weight: 850; text-align: right; }
+
+    button {
+      border: 0;
+      border-radius: 13px;
+      padding: 10px 9px;
+      color: #123149;
+      background: #ffffff;
+      border: 1px solid rgba(24, 83, 116, 0.14);
+      box-shadow: 0 8px 18px rgba(0,0,0,0.08);
+      font-weight: 850;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.2s ease, opacity 0.2s ease;
+    }
+
+    button:hover:not(:disabled) { transform: translateY(-1px); background: #f6fbfd; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .primary {
+      width: 100%;
+      color: #fff;
+      background: linear-gradient(135deg, #1376a8, #18a7cd);
+      border: 0;
+      box-shadow: 0 12px 24px rgba(19, 118, 168, 0.22);
+      margin-bottom: 8px;
+    }
+
+    .secondary { width: 100%; background: #eaf8ff; color: #125070; }
+    .ghost { width: 100%; background: transparent; box-shadow: none; color: var(--muted); }
+
+    .button-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }
+
+    .setpoint-slider { width: 100%; accent-color: var(--accent); }
+    .setpoint-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .setpoint-value { font-size: 1.35rem; font-weight: 950; color: var(--accent); }
+
+    .center-stack { display: flex; flex-direction: column; gap: 14px; }
+
+    .graph-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px 0;
+    }
+
+    .graph-title {
+      margin: 0;
+      font-size: 0.92rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #425b67;
+      font-weight: 900;
+    }
+
+    .graph-subtitle { color: var(--muted); font-size: 0.82rem; font-weight: 650; }
+
+    .canvas-wrap { padding: 8px 12px 14px; }
+
+    .eq-card { min-height: 335px; }
+    .tank-card { position: relative; background: #2a3339; }
+    .chart-card { min-height: 400px; }
+
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 16px;
+    }
+
+    #eqCanvas { height: 275px; background: #f7fbfd; cursor: pointer; }
+    #tankCanvas { height: 540px; background: #2a3339; }
+    #chartCanvas { height: 340px; background: #ffffff; cursor: pointer; }
+
+    .hud {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 14px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+      pointer-events: none;
+    }
+
+    .hud-item {
+      background: rgba(255, 255, 255, 0.84);
+      border: 1px solid rgba(255,255,255,0.9);
+      border-radius: 15px;
+      padding: 9px 11px;
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.16);
+    }
+
+    .hud-label {
+      display: block;
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #668092;
+      font-weight: 800;
+    }
+
+    .hud-value {
+      display: block;
+      margin-top: 2px;
+      color: #123149;
+      font-size: 1rem;
+      font-weight: 850;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 210px;
+      overflow: auto;
+    }
+
+    .history-item {
+      border-radius: 12px;
+      padding: 8px 10px;
+      background: #f4f8fa;
+      border: 1px solid rgba(25,48,61,0.08);
+      font-size: 0.88rem;
+      color: #415660;
+    }
+
+    .history-item strong { color: #19303d; }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.7em;
+      text-align: center;
+      padding: 2px 6px;
+      border-radius: 7px;
+      background: #ffffff;
+      border: 1px solid rgba(23,50,71,0.18);
+      box-shadow: inset 0 -2px 0 rgba(23,50,71,0.08);
+      font-size: 0.82rem;
+      color: #123149;
+      font-weight: 800;
+    }
+
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 1fr; }
+      #tankCanvas { height: 500px; }
+      .hud { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Control de nivel</h1>
+    <p class="subtitle">Un reto de EulerGames: programa la apertura de la válvula durante 100 segundos para alcanzar el nivel requerido y mantenerlo estable.</p>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <div class="panel-inner">
+        <p class="section-title">Setpoint y ejecución</p>
+
+        <div class="control-card">
+          <h3>Altura requerida</h3>
+          <div class="setpoint-row">
+            <span>Setpoint</span>
+            <span class="setpoint-value" id="setpointText">—</span>
+          </div>
+          <input class="setpoint-slider" id="setpointSlider" type="range" min="0" max="100" step="0.01" value="1.50" />
+          <p class="hint">Elige una altura con el deslizador o genera un setpoint aleatorio. No hay entrada manual de datos.</p>
+        </div>
+
+        <button class="primary" id="runBtn">Ejecutar programa</button>
+        <button class="secondary" id="retryBtn">Volver a intentar</button>
+        <button class="secondary" id="randomSetpointBtn">Nuevo setpoint</button>
+        <button class="ghost" id="soundBtn">Sonido: activado</button>
+
+        <div class="control-card">
+          <h3>Marcador activo</h3>
+          <div class="row"><span>Tiempo</span><span id="activeTimeText">—</span></div>
+          <div class="row"><span>Apertura</span><span id="activeOpeningText">—</span></div>
+          <div class="button-grid">
+            <button id="prevMarkerBtn">◀ marcador</button>
+            <button id="nextMarkerBtn">marcador ▶</button>
+            <button id="downCoarseBtn">− 1%</button>
+            <button id="upCoarseBtn">+ 1%</button>
+            <button id="downFineBtn">− 0.1%</button>
+            <button id="upFineBtn">+ 0.1%</button>
+          </div>
+          <p class="hint">Click en un marcador o usa <kbd>Tab</kbd>. <kbd>←</kbd>/<kbd>→</kbd> cambian marcador. <kbd>↑</kbd>/<kbd>↓</kbd> ajustan 1%; con <kbd>Shift</kbd>, 0.1%.</p>
+        </div>
+
+        <div class="control-card">
+          <h3>Estado</h3>
+          <p class="hint" id="statusText">Programa listo. El marcador de 0 s está bloqueado en apertura mínima de seguridad.</p>
+        </div>
+      </div>
+    </aside>
+
+    <section class="center-stack">
+      <div class="graph-card eq-card">
+        <div class="graph-head">
+          <p class="graph-title">1 · Programa de válvula</p>
+          <span class="graph-subtitle">Marcadores cada 10 s · Interpolación lineal</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="eqCanvas" width="1000" height="300"></canvas>
+        </div>
+      </div>
+
+      <div class="graph-card tank-card">
+        <div class="graph-head">
+          <p class="graph-title" style="color:#dbe7ec;">2 · Simulación del tanque</p>
+          <span class="graph-subtitle" style="color:#c3d1d8;">Tiempo físico real</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="tankCanvas" width="1000" height="560"></canvas>
+        </div>
+        <div class="hud">
+          <div class="hud-item"><span class="hud-label">Tiempo</span><span class="hud-value" id="timeHud">0.0 s</span></div>
+          <div class="hud-item"><span class="hud-label">Nivel</span><span class="hud-value" id="heightHud">0.00 m</span></div>
+          <div class="hud-item"><span class="hud-label">Apertura</span><span class="hud-value" id="openingHud">5.0%</span></div>
+          <div class="hud-item"><span class="hud-label">Caudal salida</span><span class="hud-value" id="qoutHud">—</span></div>
+        </div>
+      </div>
+
+      <div class="graph-card chart-card">
+        <div class="graph-head">
+          <p class="graph-title">3 · Respuesta del sistema</p>
+          <span class="graph-subtitle">Nivel, setpoint y apertura programada</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chartCanvas" width="1000" height="360"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="panel-inner">
+        <p class="section-title">Datos y resultados</p>
+
+        <div class="data-card">
+          <h3>Planta fija</h3>
+          <div class="row"><span>Altura tanque</span><span id="tankHeightText">—</span></div>
+          <div class="row"><span>Diámetro tanque</span><span id="tankDiameterText">—</span></div>
+          <div class="row"><span>Orificio</span><span id="holeText">—</span></div>
+          <div class="row"><span>Coef. descarga</span><span id="cdText">—</span></div>
+          <div class="row"><span>Caudal máximo</span><span id="qmaxText">—</span></div>
+        </div>
+
+        <div class="result-card">
+          <h3>Resultado</h3>
+          <div class="row"><span>Estado</span><span id="resultStateText">Sin ejecutar</span></div>
+          <div class="row"><span>Tiempo estable</span><span id="stableTimeText">—</span></div>
+          <div class="row"><span>Media final</span><span id="finalMeanText">—</span></div>
+          <div class="row"><span>Error</span><span id="errorText">—</span></div>
+          <div class="row"><span>Mejor tiempo</span><span id="bestTimeText">—</span></div>
+          <p class="hint" id="resultMessage">Ejecuta el programa completo de 100 s para evaluar.</p>
+        </div>
+
+        <div class="result-card">
+          <h3>Historial del setpoint</h3>
+          <div class="history-list" id="historyList">
+            <div class="history-item">Aún no hay intentos.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const eqCanvas = document.getElementById('eqCanvas');
+    const eqCtx = eqCanvas.getContext('2d');
+    const tankCanvas = document.getElementById('tankCanvas');
+    const tankCtx = tankCanvas.getContext('2d');
+    const chartCanvas = document.getElementById('chartCanvas');
+    const chartCtx = chartCanvas.getContext('2d');
+
+    const G = 9.81;
+    const LPS = 1000;
+    const TOTAL_TIME = 100;
+    const MARK_STEP = 10;
+    const MARKERS = 11;
+    const MIN_OPENING = 5;
+    const MAX_OPENING = 100;
+    const TARGET_TOL = 0.05;
+    const STABLE_TOL = 0.018;
+    const MIN_STABLE_DURATION = 4;
+
+    const plant = {
+      tankHeight: 2.50,
+      tankDiameter: 0.38,
+      holeHeight: 0.22,
+      holeDiameter: 0.045,
+      cd: 0.62,
+      qMax: 0.012
+    };
+    plant.tankArea = areaCircle(plant.tankDiameter);
+    plant.holeArea = areaCircle(plant.holeDiameter);
+
+    const els = {
+      setpointText: document.getElementById('setpointText'),
+      setpointSlider: document.getElementById('setpointSlider'),
+      runBtn: document.getElementById('runBtn'),
+      retryBtn: document.getElementById('retryBtn'),
+      randomSetpointBtn: document.getElementById('randomSetpointBtn'),
+      soundBtn: document.getElementById('soundBtn'),
+      prevMarkerBtn: document.getElementById('prevMarkerBtn'),
+      nextMarkerBtn: document.getElementById('nextMarkerBtn'),
+      downCoarseBtn: document.getElementById('downCoarseBtn'),
+      upCoarseBtn: document.getElementById('upCoarseBtn'),
+      downFineBtn: document.getElementById('downFineBtn'),
+      upFineBtn: document.getElementById('upFineBtn'),
+      activeTimeText: document.getElementById('activeTimeText'),
+      activeOpeningText: document.getElementById('activeOpeningText'),
+      statusText: document.getElementById('statusText'),
+      timeHud: document.getElementById('timeHud'),
+      heightHud: document.getElementById('heightHud'),
+      openingHud: document.getElementById('openingHud'),
+      qoutHud: document.getElementById('qoutHud'),
+      tankHeightText: document.getElementById('tankHeightText'),
+      tankDiameterText: document.getElementById('tankDiameterText'),
+      holeText: document.getElementById('holeText'),
+      cdText: document.getElementById('cdText'),
+      qmaxText: document.getElementById('qmaxText'),
+      resultStateText: document.getElementById('resultStateText'),
+      stableTimeText: document.getElementById('stableTimeText'),
+      finalMeanText: document.getElementById('finalMeanText'),
+      errorText: document.getElementById('errorText'),
+      bestTimeText: document.getElementById('bestTimeText'),
+      resultMessage: document.getElementById('resultMessage'),
+      historyList: document.getElementById('historyList')
+    };
+
+    let openings = Array.from({ length: MARKERS }, (_, i) => i === 0 ? MIN_OPENING : 50);
+    let selectedMarker = 1;
+    let setpoint = 1.55;
+    let state = 'aim';
+    let simTime = 0;
+    let waterHeight = 0;
+    let history = [];
+    let attempts = [];
+    let bestTime = null;
+    let lastTimestamp = performance.now();
+    let soundOn = true;
+    let audioCtx = null;
+    let lampState = 'neutral';
+    let overflowed = false;
+    let draggingEq = false;
+    let draggingChart = false;
+    let finalOpening = MIN_OPENING;
+    let finalQOut = 0;
+    let finalWaterHeight = 0;
+    let finalSimTime = 0;
+    let stableAnalysis = null;
+
+    function areaCircle(d) {
+      const r = d / 2;
+      return Math.PI * r * r;
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function fmt(v, d = 2) {
+      return Number(v).toFixed(d);
+    }
+
+    function fmtLps(q) {
+      return `${fmt(q * LPS, 1)} L/s`;
+    }
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function minSetpoint() {
+      return plant.holeHeight + 0.35;
+    }
+
+    function maxSetpoint() {
+      return plant.tankHeight * 0.82;
+    }
+
+    function setStatus(msg) {
+      els.statusText.textContent = msg;
+    }
+
+    function qOutForHeight(h) {
+      if (h <= plant.holeHeight) return 0;
+      return plant.cd * plant.holeArea * Math.sqrt(2 * G * (h - plant.holeHeight));
+    }
+
+    function openingAtTime(t) {
+      if (t <= 0) return openings[0];
+      if (t >= TOTAL_TIME) return openings[MARKERS - 1];
+      const raw = t / MARK_STEP;
+      const i = Math.floor(raw);
+      const f = raw - i;
+      return openings[i] + (openings[i + 1] - openings[i]) * f;
+    }
+
+    function qInAtTime(t) {
+      return (openingAtTime(t) / 100) * plant.qMax;
+    }
+
+    function resetSimulationOnly() {
+      simTime = 0;
+      waterHeight = 0;
+      history = [{ t: 0, h: 0, opening: openings[0], qout: 0 }];
+      overflowed = false;
+      finalOpening = openings[0];
+      finalQOut = 0;
+      finalWaterHeight = 0;
+      finalSimTime = 0;
+      stableAnalysis = null;
+      document.body.classList.remove('state-win', 'state-fail');
+      lampState = 'neutral';
+      updateResultPanel(null);
+    }
+
+    function resetAttemptState(keepMessage = true) {
+      state = 'aim';
+      resetSimulationOnly();
+      updateControlsEnabled();
+      if (keepMessage) setStatus('Ajusta el programa y ejecuta los 100 s. El setpoint se conserva.');
+    }
+
+    function newSetpoint(value = null) {
+      const min = minSetpoint();
+      const max = maxSetpoint();
+      setpoint = value == null ? rand(min, max) : clamp(value, min, max);
+      els.setpointSlider.min = fmt(min, 2);
+      els.setpointSlider.max = fmt(max, 2);
+      els.setpointSlider.step = '0.01';
+      els.setpointSlider.value = fmt(setpoint, 2);
+      attempts = [];
+      bestTime = null;
+      resetAttemptState(false);
+      setStatus('Nuevo setpoint. El tanque y la válvula se mantienen iguales para que puedas aprender la planta.');
+      updateAllText();
+    }
+
+    function updateControlsEnabled() {
+      const locked = state === 'running';
+      els.setpointSlider.disabled = locked;
+      els.runBtn.disabled = locked;
+      els.retryBtn.disabled = locked;
+      els.randomSetpointBtn.disabled = locked;
+      els.prevMarkerBtn.disabled = locked;
+      els.nextMarkerBtn.disabled = locked;
+      els.downCoarseBtn.disabled = locked || selectedMarker === 0;
+      els.upCoarseBtn.disabled = locked || selectedMarker === 0;
+      els.downFineBtn.disabled = locked || selectedMarker === 0;
+      els.upFineBtn.disabled = locked || selectedMarker === 0;
+    }
+
+    function updateAllText() {
+      els.setpointText.textContent = `${fmt(setpoint, 2)} m`;
+      els.activeTimeText.textContent = `${selectedMarker * MARK_STEP} s${selectedMarker === 0 ? ' · bloqueado' : ''}`;
+      els.activeOpeningText.textContent = `${fmt(openings[selectedMarker], 1)}%`;
+      els.timeHud.textContent = `${fmt(simTime, 1)} s`;
+      els.heightHud.textContent = `${fmt(waterHeight, 2)} m`;
+      els.openingHud.textContent = `${fmt(state === 'done' ? finalOpening : openingAtTime(simTime), 1)}%`;
+      els.qoutHud.textContent = fmtLps(state === 'done' ? finalQOut : qOutForHeight(waterHeight));
+      els.tankHeightText.textContent = `${fmt(plant.tankHeight, 2)} m`;
+      els.tankDiameterText.textContent = `${fmt(plant.tankDiameter, 2)} m`;
+      els.holeText.textContent = `${fmt(plant.holeHeight, 2)} m · ${fmt(plant.holeDiameter * 100, 1)} cm`;
+      els.cdText.textContent = fmt(plant.cd, 2);
+      els.qmaxText.textContent = fmtLps(plant.qMax);
+      els.bestTimeText.textContent = bestTime == null ? '—' : `${fmt(bestTime, 1)} s`;
+      updateHistoryPanel();
+    }
+
+    function updateHistoryPanel() {
+      if (!attempts.length) {
+        els.historyList.innerHTML = '<div class="history-item">Aún no hay intentos.</div>';
+        return;
+      }
+      const last = attempts.slice(-6).reverse();
+      els.historyList.innerHTML = last.map((a, idx) => {
+        const n = attempts.length - idx;
+        const main = a.success ? `${fmt(a.stableTime, 1)} s` : a.status;
+        const err = a.error == null ? '' : ` · error ${fmt(a.error, 3)} m`;
+        return `<div class="history-item"><strong>Intento ${n}:</strong> ${main}${err}</div>`;
+      }).join('');
+    }
+
+    function updateResultPanel(result) {
+      if (!result) {
+        els.resultStateText.textContent = 'Sin ejecutar';
+        els.stableTimeText.textContent = '—';
+        els.finalMeanText.textContent = '—';
+        els.errorText.textContent = '—';
+        els.resultMessage.textContent = 'Ejecuta el programa completo de 100 s para evaluar.';
+        updateHistoryPanel();
+        return;
+      }
+      els.resultStateText.textContent = result.status;
+      els.stableTimeText.textContent = result.stableTime == null ? '—' : `${fmt(result.stableTime, 1)} s`;
+      els.finalMeanText.textContent = result.mean == null ? '—' : `${fmt(result.mean, 3)} m`;
+      els.errorText.textContent = result.error == null ? '—' : `${fmt(result.error, 3)} m`;
+      els.resultMessage.textContent = result.message;
+      updateHistoryPanel();
+    }
+
+    function setOpening(index, value) {
+      if (state === 'running') return;
+      if (index === 0) return;
+      openings[index] = clamp(Math.round(value * 10) / 10, MIN_OPENING, MAX_OPENING);
+      selectedMarker = index;
+      updateAllText();
+      updateControlsEnabled();
+      drawAll();
+    }
+
+    function adjustOpening(delta) {
+      if (selectedMarker === 0 || state === 'running') return;
+      setOpening(selectedMarker, openings[selectedMarker] + delta);
+      playTone(230, 0.035, 0.012);
+    }
+
+    function selectMarker(index) {
+      selectedMarker = clamp(index, 0, MARKERS - 1);
+      updateAllText();
+      updateControlsEnabled();
+      drawAll();
+    }
+
+    function runProgram() {
+      if (state === 'running') return;
+      state = 'running';
+      resetSimulationOnly();
+      lastTimestamp = performance.now();
+      updateControlsEnabled();
+      setStatus('Programa ejecutándose. Los controles quedan bloqueados hasta completar los 100 s.');
+      playTone(380, 0.12, 0.025);
+    }
+
+    function finishProgram() {
+      state = 'done';
+      finalSimTime = TOTAL_TIME;
+      finalOpening = openingAtTime(TOTAL_TIME);
+      finalQOut = qOutForHeight(waterHeight);
+      finalWaterHeight = waterHeight;
+      stableAnalysis = analyzeStabilization(history);
+      const result = classifyResult(stableAnalysis);
+      attempts.push(result);
+      if (result.success && (bestTime == null || result.stableTime < bestTime)) bestTime = result.stableTime;
+      lampState = result.success ? 'win' : 'fail';
+      document.body.classList.toggle('state-win', result.success);
+      document.body.classList.toggle('state-fail', !result.success);
+      updateResultPanel(result);
+      updateControlsEnabled();
+      updateAllText();
+      setStatus('Ejecución completa. Puedes modificar el programa y volver a intentar el mismo setpoint.');
+      playTone(result.success ? 720 : 140, 0.18, 0.035);
+    }
+
+    function analyzeStabilization(samples) {
+      const usable = samples.filter(p => p.t >= 0 && p.t <= TOTAL_TIME);
+      if (usable.length < 4) return { stable: false, stableTime: null, mean: null, duration: 0, error: null };
+      let start = usable.length - 1;
+      let bestMean = usable[start].h;
+      for (let i = usable.length - 2; i >= 0; i--) {
+        const subset = usable.slice(i);
+        const mean = subset.reduce((s, p) => s + p.h, 0) / subset.length;
+        const maxDev = subset.reduce((m, p) => Math.max(m, Math.abs(p.h - mean)), 0);
+        if (maxDev <= STABLE_TOL) {
+          start = i;
+          bestMean = mean;
+        } else {
+          break;
+        }
+      }
+      const stableTime = usable[start].t;
+      const duration = usable[usable.length - 1].t - stableTime;
+      const error = Math.abs(bestMean - setpoint);
+      return {
+        stable: duration >= MIN_STABLE_DURATION,
+        stableTime,
+        mean: bestMean,
+        duration,
+        error,
+        startIndex: start
+      };
+    }
+
+    function classifyResult(a) {
+      if (overflowed) {
+        return {
+          success: false,
+          status: 'Desbordó',
+          stableTime: a.stable ? a.stableTime : null,
+          mean: a.mean,
+          error: a.error,
+          message: 'El programa provocó desbordamiento. Aunque el tanque siga dibujado al final, el intento no es válido.'
+        };
+      }
+      if (a.stable && a.error <= TARGET_TOL) {
+        return {
+          success: true,
+          status: 'Acierto',
+          stableTime: a.stableTime,
+          mean: a.mean,
+          error: a.error,
+          message: `El nivel se mantuvo estable dentro de la zona objetivo desde aproximadamente ${fmt(a.stableTime, 1)} s.`
+        };
+      }
+      if (a.stable && a.error <= TARGET_TOL * 2.2) {
+        return {
+          success: false,
+          status: 'Muy cerca',
+          stableTime: a.stableTime,
+          mean: a.mean,
+          error: a.error,
+          message: 'El nivel sí se estabilizó, pero la media final quedó fuera de la tolerancia del setpoint.'
+        };
+      }
+      return {
+        success: false,
+        status: a.stable ? 'Estable fuera del objetivo' : 'No estabilizó',
+        stableTime: a.stable ? a.stableTime : null,
+        mean: a.mean,
+        error: a.error,
+        message: a.stable ? 'El tanque encontró una zona estable, pero no corresponde al nivel requerido.' : 'El nivel final todavía no mostró una meseta suficientemente estable.'
+      };
+    }
+
+    function updatePhysics(dt) {
+      if (state !== 'running') return;
+      const maxStep = 0.01;
+      let remaining = Math.min(dt, 0.12);
+      while (remaining > 0 && simTime < TOTAL_TIME) {
+        const step = Math.min(maxStep, remaining, TOTAL_TIME - simTime);
+        const qIn = qInAtTime(simTime);
+        const qOut = qOutForHeight(waterHeight);
+        const dhdt = (qIn - qOut) / plant.tankArea;
+        waterHeight += dhdt * step;
+        if (waterHeight >= plant.tankHeight) {
+          waterHeight = plant.tankHeight;
+          if (qIn > qOutForHeight(plant.tankHeight)) overflowed = true;
+        }
+        if (waterHeight < 0) waterHeight = 0;
+        simTime += step;
+        remaining -= step;
+      }
+      const last = history[history.length - 1];
+      if (!last || simTime - last.t >= 0.20 || simTime >= TOTAL_TIME) {
+        history.push({ t: simTime, h: waterHeight, opening: openingAtTime(simTime), qout: qOutForHeight(waterHeight) });
+      }
+      if (simTime >= TOTAL_TIME - 1e-6) {
+        simTime = TOTAL_TIME;
+        history[history.length - 1] = { t: TOTAL_TIME, h: waterHeight, opening: openingAtTime(TOTAL_TIME), qout: qOutForHeight(waterHeight) };
+        finishProgram();
+      }
+    }
+
+    function getEqLayout() {
+      const w = eqCanvas.width;
+      const h = eqCanvas.height;
+      const pad = { l: 52, r: 30, t: 24, b: 48 };
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+      return { w, h, pad, plotW, plotH };
+    }
+
+    function eqX(i, L = getEqLayout()) {
+      return L.pad.l + (i / (MARKERS - 1)) * L.plotW;
+    }
+
+    function eqY(pct, L = getEqLayout()) {
+      const f = (pct - MIN_OPENING) / (MAX_OPENING - MIN_OPENING);
+      return L.pad.t + (1 - f) * L.plotH;
+    }
+
+    function pctFromEqY(y, L = getEqLayout()) {
+      const f = 1 - (y - L.pad.t) / L.plotH;
+      return MIN_OPENING + clamp(f, 0, 1) * (MAX_OPENING - MIN_OPENING);
+    }
+
+    function drawEqualizer() {
+      const L = getEqLayout();
+      const ctx = eqCtx;
+      ctx.clearRect(0, 0, L.w, L.h);
+      ctx.fillStyle = '#f7fbfd';
+      ctx.fillRect(0, 0, L.w, L.h);
+
+      // grid y axis
+      ctx.strokeStyle = 'rgba(25,48,61,0.10)';
+      ctx.lineWidth = 1;
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillStyle = '#61717b';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (const pct of [5, 25, 50, 75, 100]) {
+        const y = eqY(pct, L);
+        ctx.beginPath();
+        ctx.moveTo(L.pad.l, y);
+        ctx.lineTo(L.pad.l + L.plotW, y);
+        ctx.stroke();
+        ctx.fillText(`${pct}%`, L.pad.l - 10, y);
+      }
+
+      // interpolation line
+      ctx.strokeStyle = '#d18420';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      openings.forEach((p, i) => {
+        const x = eqX(i, L);
+        const y = eqY(p, L);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // live time bar
+      const timeForBar = state === 'done' ? TOTAL_TIME : simTime;
+      const xTime = L.pad.l + (timeForBar / TOTAL_TIME) * L.plotW;
+      ctx.save();
+      ctx.strokeStyle = state === 'aim' ? 'rgba(25,48,61,0.18)' : 'rgba(65, 98, 116, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(xTime, L.pad.t);
+      ctx.lineTo(xTime, L.pad.t + L.plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      // markers
+      for (let i = 0; i < MARKERS; i++) {
+        const x = eqX(i, L);
+        const y = eqY(openings[i], L);
+        const selected = i === selectedMarker;
+        const locked = i === 0;
+
+        ctx.strokeStyle = selected ? '#177f9f' : 'rgba(25,48,61,0.20)';
+        ctx.lineWidth = selected ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, L.pad.t);
+        ctx.lineTo(x, L.pad.t + L.plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = selected ? 'rgba(23,127,159,0.12)' : 'rgba(25,48,61,0.04)';
+        roundRect(ctx, x - 19, L.pad.t, 38, L.plotH, 15);
+        ctx.fill();
+
+        ctx.fillStyle = locked ? '#8795a0' : (selected ? '#177f9f' : '#d18420');
+        ctx.beginPath();
+        ctx.arc(x, y, selected ? 11 : 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (locked) {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('F', x, y + 0.5);
+        }
+
+        ctx.fillStyle = '#425b67';
+        ctx.font = selected ? '900 12px system-ui, sans-serif' : '750 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${i * 10}s`, x, L.pad.t + L.plotH + 10);
+        ctx.fillStyle = '#61717b';
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.fillText(`${fmt(openings[i], 1)}%`, x, L.pad.t + L.plotH + 26);
+      }
+
+      ctx.fillStyle = '#61717b';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Apertura mínima de seguridad', L.pad.l + 6, eqY(MIN_OPENING, L) - 12);
+    }
+
+    function getChartLayout() {
+      const w = chartCanvas.width;
+      const h = chartCanvas.height;
+      const pad = { l: 62, r: 66, t: 28, b: 48 };
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+      return { w, h, pad, plotW, plotH };
+    }
+
+    function chartX(t, L = getChartLayout()) {
+      return L.pad.l + (t / TOTAL_TIME) * L.plotW;
+    }
+
+    function chartYHeight(h, L = getChartLayout()) {
+      return L.pad.t + (1 - h / plant.tankHeight) * L.plotH;
+    }
+
+    function chartYPercent(p, L = getChartLayout()) {
+      const f = (p - MIN_OPENING) / (MAX_OPENING - MIN_OPENING);
+      return L.pad.t + (1 - f) * L.plotH;
+    }
+
+    function pctFromChartY(y, L = getChartLayout()) {
+      const f = 1 - (y - L.pad.t) / L.plotH;
+      return MIN_OPENING + clamp(f, 0, 1) * (MAX_OPENING - MIN_OPENING);
+    }
+
+    function drawChart() {
+      const L = getChartLayout();
+      const ctx = chartCtx;
+      ctx.clearRect(0, 0, L.w, L.h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, L.w, L.h);
+
+      // plot background
+      ctx.fillStyle = '#f7fbfd';
+      roundRect(ctx, L.pad.l, L.pad.t, L.plotW, L.plotH, 12);
+      ctx.fill();
+
+      // grid height axis
+      ctx.strokeStyle = 'rgba(25,48,61,0.10)';
+      ctx.lineWidth = 1;
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#4f6875';
+      for (let h = 0; h <= plant.tankHeight + 0.001; h += 0.5) {
+        const y = chartYHeight(h, L);
+        ctx.beginPath();
+        ctx.moveTo(L.pad.l, y);
+        ctx.lineTo(L.pad.l + L.plotW, y);
+        ctx.stroke();
+        ctx.fillText(`${h.toFixed(1)} m`, L.pad.l - 10, y);
+      }
+
+      // right percentage axis
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a76412';
+      for (const p of [5, 25, 50, 75, 100]) {
+        const y = chartYPercent(p, L);
+        ctx.beginPath();
+        ctx.moveTo(L.pad.l + L.plotW, y);
+        ctx.lineTo(L.pad.l + L.plotW + 6, y);
+        ctx.strokeStyle = 'rgba(209,132,32,0.28)';
+        ctx.stroke();
+        ctx.fillText(`${p}%`, L.pad.l + L.plotW + 12, y);
+      }
+
+      // x axis ticks
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#61717b';
+      ctx.strokeStyle = 'rgba(25,48,61,0.12)';
+      for (let t = 0; t <= TOTAL_TIME; t += 10) {
+        const x = chartX(t, L);
+        ctx.beginPath();
+        ctx.moveTo(x, L.pad.t + L.plotH);
+        ctx.lineTo(x, L.pad.t + L.plotH + 6);
+        ctx.stroke();
+        ctx.fillText(`${t}`, x, L.pad.t + L.plotH + 10);
+      }
+
+      // setpoint line (purple, dashed, clearly not opening)
+      const sy = chartYHeight(setpoint, L);
+      ctx.save();
+      ctx.strokeStyle = '#7a42d1';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 7]);
+      ctx.beginPath();
+      ctx.moveTo(L.pad.l, sy);
+      ctx.lineTo(L.pad.l + L.plotW, sy);
+      ctx.stroke();
+      ctx.restore();
+
+      // opening curve: right axis percentage
+      ctx.strokeStyle = '#d18420';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let t = 0; t <= TOTAL_TIME; t += 1) {
+        const x = chartX(t, L);
+        const y = chartYPercent(openingAtTime(t), L);
+        if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // opening markers for interaction
+      for (let i = 0; i < MARKERS; i++) {
+        const x = chartX(i * MARK_STEP, L);
+        const y = chartYPercent(openings[i], L);
+        ctx.fillStyle = i === selectedMarker ? '#177f9f' : '#d18420';
+        ctx.beginPath();
+        ctx.arc(x, y, i === selectedMarker ? 7 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      // level curve
+      if (history.length > 1) {
+        ctx.strokeStyle = '#1f91c2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        history.forEach((p, i) => {
+          const x = chartX(p.t, L);
+          const y = chartYHeight(p.h, L);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      // stable interval highlight after done
+      if (state === 'done' && stableAnalysis && stableAnalysis.stable) {
+        const x = chartX(stableAnalysis.stableTime, L);
+        ctx.fillStyle = 'rgba(21, 148, 91, 0.08)';
+        ctx.fillRect(x, L.pad.t, L.pad.l + L.plotW - x, L.plotH);
+      }
+
+      // selected marker line and time bar
+      const selectedX = chartX(selectedMarker * MARK_STEP, L);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(23,127,159,0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(selectedX, L.pad.t);
+      ctx.lineTo(selectedX, L.pad.t + L.plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      const timeForBar = state === 'done' ? TOTAL_TIME : simTime;
+      const tx = chartX(timeForBar, L);
+      ctx.save();
+      ctx.strokeStyle = state === 'aim' ? 'rgba(25,48,61,0.18)' : 'rgba(25,48,61,0.70)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tx, L.pad.t);
+      ctx.lineTo(tx, L.pad.t + L.plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      // frame
+      ctx.strokeStyle = 'rgba(25,48,61,0.18)';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, L.pad.l, L.pad.t, L.plotW, L.plotH, 12);
+      ctx.stroke();
+
+      // labels
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillStyle = '#4f6875';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Tiempo (s)', L.pad.l + L.plotW / 2, L.h - 22);
+      ctx.save();
+      ctx.translate(18, L.pad.t + L.plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#1f91c2';
+      ctx.textAlign = 'center';
+      ctx.fillText('Nivel (m)', 0, 0);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(L.w - 18, L.pad.t + L.plotH / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = '#d18420';
+      ctx.textAlign = 'center';
+      ctx.fillText('Apertura (%)', 0, 0);
+      ctx.restore();
+
+      // legend
+      const lx = L.pad.l + 12, ly = 14;
+      legendItem(ctx, lx, ly, '#1f91c2', 'Nivel');
+      legendItem(ctx, lx + 94, ly, '#7a42d1', 'Setpoint', true);
+      legendItem(ctx, lx + 214, ly, '#d18420', 'Apertura');
+    }
+
+    function legendItem(ctx, x, y, color, text, dashed = false) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 24, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#425b67';
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + 30, y);
+      ctx.restore();
+    }
+
+    function getTankScene() {
+      const w = tankCanvas.width;
+      const h = tankCanvas.height;
+      const topMargin = 72;
+      const bottomMargin = 104;
+      const usableH = h - topMargin - bottomMargin;
+      const scale = Math.min(usableH / plant.tankHeight, 218);
+      const tankPixH = plant.tankHeight * scale;
+      const tankPixW = clamp(plant.tankDiameter * scale, 92, 170);
+      const tankX = w * 0.49;
+      const tankCenterY = topMargin + usableH / 2;
+      const tankTopY = tankCenterY - tankPixH / 2;
+      const floorY = tankTopY + tankPixH;
+      const tankLeft = tankX - tankPixW / 2;
+      const tankRight = tankX + tankPixW / 2;
+      return { w, h, topMargin, floorY, scale, tankPixH, tankPixW, tankX, tankTopY, tankLeft, tankRight };
+    }
+
+    function drawTankScene() {
+      const scene = getTankScene();
+      const ctx = tankCtx;
+      ctx.clearRect(0, 0, scene.w, scene.h);
+      drawIndustrialBackground(ctx, scene);
+      drawTargetLine(ctx, scene);
+      drawJet(ctx, scene);
+      drawInflow(ctx, scene);
+      drawTank(ctx, scene);
+      drawOverflow(ctx, scene);
+      drawSignalLamp(ctx, scene);
+    }
+
+    function drawIndustrialBackground(ctx, s) {
+      const wall = ctx.createLinearGradient(0, 0, 0, s.h);
+      wall.addColorStop(0, '#58646d');
+      wall.addColorStop(0.52, '#46515a');
+      wall.addColorStop(1, '#313a40');
+      ctx.fillStyle = wall;
+      ctx.fillRect(0, 0, s.w, s.h);
+
+      for (let i = 0; i < 6; i++) {
+        const y = 42 + i * 64;
+        ctx.strokeStyle = 'rgba(222, 234, 240, 0.07)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s.w, y); ctx.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = 60 + i * 110;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, s.floorY); ctx.stroke();
+      }
+
+      ctx.fillStyle = '#2d353b';
+      ctx.fillRect(0, s.floorY, s.w, s.h - s.floorY);
+      ctx.fillStyle = '#3a4349';
+      ctx.fillRect(0, s.floorY - 18, s.w, 18);
+      const stripeY = s.floorY - 18;
+      for (let x = 0; x < s.w; x += 34) {
+        ctx.fillStyle = x % 68 === 0 ? '#e1b020' : '#2f383f';
+        ctx.beginPath();
+        ctx.moveTo(x, stripeY); ctx.lineTo(x + 20, stripeY); ctx.lineTo(x + 34, s.floorY); ctx.lineTo(x + 14, s.floorY); ctx.closePath(); ctx.fill();
+      }
+
+      const rulerX = s.tankLeft - 56;
+      ctx.strokeStyle = 'rgba(238, 246, 250, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(rulerX, s.tankTopY); ctx.lineTo(rulerX, s.floorY); ctx.stroke();
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(238, 246, 250, 0.78)';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let m = 0; m <= plant.tankHeight + 0.001; m += 0.5) {
+        const y = s.floorY - m * s.scale;
+        ctx.strokeStyle = 'rgba(238,246,250,0.36)';
+        ctx.beginPath(); ctx.moveTo(rulerX - 10, y); ctx.lineTo(rulerX + 8, y); ctx.stroke();
+        ctx.fillText(`${m.toFixed(1)} m`, rulerX - 14, y);
+      }
+    }
+
+    function drawTargetLine(ctx, s) {
+      const y = s.floorY - setpoint * s.scale;
+      ctx.save();
+      ctx.strokeStyle = '#7a42d1';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.moveTo(s.tankLeft - 30, y);
+      ctx.lineTo(s.tankRight + 260, y);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      roundRect(ctx, s.tankRight + 34, y - 17, 176, 34, 11);
+      ctx.fill();
+      ctx.fillStyle = '#5b29b8';
+      ctx.font = '850 13px system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(`Setpoint: ${fmt(setpoint, 2)} m`, s.tankRight + 46, y);
+    }
+
+    function drawTank(ctx, s) {
+      const waterY = s.floorY - waterHeight * s.scale;
+      ctx.fillStyle = '#76848e';
+      ctx.fillRect(s.tankLeft - 16, s.tankTopY - 8, 10, s.tankPixH + 22);
+      ctx.fillRect(s.tankRight + 6, s.tankTopY - 8, 10, s.tankPixH + 22);
+      ctx.fillRect(s.tankLeft - 30, s.floorY + 6, s.tankPixW + 60, 10);
+
+      ctx.fillStyle = 'rgba(20,55,80,0.20)';
+      ctx.beginPath(); ctx.ellipse(s.tankX + 8, s.floorY + 13, s.tankPixW * 0.65, 18, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.save();
+      roundRect(ctx, s.tankLeft, s.tankTopY, s.tankPixW, s.tankPixH, 18);
+      ctx.clip();
+      if (waterHeight > 0) {
+        const grad = ctx.createLinearGradient(0, waterY, 0, s.floorY);
+        grad.addColorStop(0, 'rgba(63, 184, 224, 0.65)');
+        grad.addColorStop(1, 'rgba(28, 138, 196, 0.78)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(s.tankLeft, waterY, s.tankPixW, s.floorY - waterY);
+        ctx.fillStyle = 'rgba(192, 244, 255, 0.72)';
+        ctx.beginPath(); ctx.ellipse(s.tankX, waterY, s.tankPixW / 2, 11, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      const bodyGrad = ctx.createLinearGradient(s.tankLeft, 0, s.tankRight, 0);
+      bodyGrad.addColorStop(0, 'rgba(255,255,255,0.42)');
+      bodyGrad.addColorStop(0.48, 'rgba(255,255,255,0.10)');
+      bodyGrad.addColorStop(1, 'rgba(255,255,255,0.34)');
+      ctx.fillStyle = bodyGrad;
+      roundRect(ctx, s.tankLeft, s.tankTopY, s.tankPixW, s.tankPixH, 18);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(17, 67, 96, 0.70)';
+      ctx.lineWidth = 3;
+      roundRect(ctx, s.tankLeft, s.tankTopY, s.tankPixW, s.tankPixH, 18);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.62)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(s.tankLeft + s.tankPixW * 0.22, s.tankTopY + 20); ctx.lineTo(s.tankLeft + s.tankPixW * 0.22, s.floorY - 20); ctx.stroke();
+
+      const holeY = s.floorY - plant.holeHeight * s.scale;
+      const radius = clamp((plant.holeDiameter * s.scale) / 2, 5, 12);
+      ctx.fillStyle = '#173247';
+      ctx.beginPath(); ctx.arc(s.tankRight, holeY, radius + 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0e1d2a';
+      ctx.beginPath(); ctx.arc(s.tankRight + 1, holeY, radius, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function drawInflow(ctx, s) {
+      const opening = state === 'done' ? finalOpening : openingAtTime(simTime);
+      const nozzleY = s.tankTopY - 12;
+      const nozzleW = 30;
+      const nozzleH = 24;
+      const pipeW = 12;
+      ctx.fillStyle = '#6f7c85';
+      roundRect(ctx, s.tankX - nozzleW / 2, nozzleY - nozzleH, nozzleW, nozzleH, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#d6e1e7'; ctx.lineWidth = 2; roundRect(ctx, s.tankX - nozzleW / 2, nozzleY - nozzleH, nozzleW, nozzleH, 8); ctx.stroke();
+      ctx.fillStyle = '#4b565e'; ctx.fillRect(s.tankX - pipeW / 2, nozzleY - 6, pipeW, 16);
+
+      if (state === 'running' || state === 'done') {
+        const waterY = s.floorY - waterHeight * s.scale;
+        const impactY = waterHeight > 0.02 ? waterY : (s.floorY - 8);
+        const streamW = clamp(3 + opening * 0.17, 4, 22);
+        ctx.strokeStyle = 'rgba(35, 163, 215, 0.78)';
+        ctx.lineWidth = streamW;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(s.tankX, nozzleY + 3); ctx.lineTo(s.tankX, impactY); ctx.stroke();
+        ctx.strokeStyle = 'rgba(214, 250, 255, 0.78)';
+        ctx.lineWidth = Math.max(1.5, streamW * 0.30);
+        ctx.beginPath(); ctx.moveTo(s.tankX - streamW * 0.16, nozzleY + 5); ctx.lineTo(s.tankX - streamW * 0.16, impactY - 2); ctx.stroke();
+        ctx.lineCap = 'butt';
+        if (waterHeight > 0.02) {
+          ctx.fillStyle = 'rgba(217, 250, 255, 0.60)';
+          ctx.beginPath(); ctx.ellipse(s.tankX, waterY - 1, clamp(12 + streamW * 0.9, 14, 30), 3.2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    function drawJet(ctx, s) {
+      if (waterHeight <= plant.holeHeight) return;
+      const holeX = s.tankRight + 3;
+      const holeY = s.floorY - plant.holeHeight * s.scale;
+      const v = Math.sqrt(2 * G * (waterHeight - plant.holeHeight));
+      const qOut = qOutForHeight(waterHeight);
+      const tFall = Math.sqrt((2 * plant.holeHeight) / G);
+      const points = [];
+      for (let i = 0; i <= 42; i++) {
+        const t = (tFall * i) / 42;
+        points.push({ x: holeX + v * t * s.scale, y: holeY + 0.5 * G * t * t * s.scale });
+      }
+      const thickness = clamp(plant.holeDiameter * s.scale * 0.75, 4, 13);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(21, 145, 205, 0.72)'; ctx.lineWidth = thickness;
+      ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+      ctx.strokeStyle = 'rgba(216, 250, 255, 0.72)'; ctx.lineWidth = Math.max(1.5, thickness * 0.35);
+      ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y - thickness * 0.16) : ctx.moveTo(p.x, p.y - thickness * 0.16)); ctx.stroke();
+      const drops = Math.round(clamp(8 + qOut * LPS * 1.4, 8, 26));
+      ctx.fillStyle = 'rgba(27, 147, 207, 0.78)';
+      for (let i = 0; i < drops; i++) {
+        const phase = ((simTime * (1.5 + v * 0.18)) + i / drops) % 1;
+        const p = points[Math.floor(phase * (points.length - 1))];
+        if (!p) continue;
+        ctx.beginPath(); ctx.arc(p.x, p.y + Math.sin((simTime + i) * 6.1) * thickness * 0.25, clamp(thickness * 0.18, 1.5, 3.2), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawOverflow(ctx, s) {
+      if (!overflowed && waterHeight < plant.tankHeight - 0.001) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 143, 198, 0.62)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      const y = s.tankTopY + 2;
+      for (let i = 0; i < 6; i++) {
+        const x = s.tankLeft + 16 + i * (s.tankPixW - 32) / 5;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + 8, y + 18, x - 12, y + 30, x + 4, y + 50); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawSignalLamp(ctx, s) {
+      const x = s.w * 0.86;
+      const y = 128;
+      const lensColor = lampState === 'win' ? '#58ef9b' : lampState === 'fail' ? '#ff6666' : '#f1c84f';
+      const glowColor = lampState === 'win' ? 'rgba(88,239,155,0.62)' : lampState === 'fail' ? 'rgba(255,102,102,0.58)' : 'rgba(241,200,79,0.38)';
+      if (lampState !== 'neutral') {
+        const beam = ctx.createRadialGradient(x, y + 10, 12, x, y + 10, 170);
+        beam.addColorStop(0, glowColor); beam.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = beam; ctx.beginPath(); ctx.ellipse(x, y + 14, 180, 140, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#6f7d86'; ctx.fillRect(x - 5, y + 40, 10, 92); ctx.fillStyle = '#4c5860'; ctx.fillRect(x - 24, y + 130, 48, 12);
+      ctx.fillStyle = '#374047'; roundRect(ctx, x - 31, y - 65, 62, 130, 16); ctx.fill(); ctx.strokeStyle = '#8e9ba4'; ctx.lineWidth = 3; roundRect(ctx, x - 31, y - 65, 62, 130, 16); ctx.stroke();
+      ctx.fillStyle = '#1f272d'; ctx.beginPath(); ctx.arc(x, y, 30, 0, Math.PI * 2); ctx.fill();
+      const lens = ctx.createRadialGradient(x - 7, y - 8, 4, x, y, 31);
+      lens.addColorStop(0, '#ffffff'); lens.addColorStop(0.18, lensColor); lens.addColorStop(1, lampState === 'win' ? '#167c4b' : lampState === 'fail' ? '#8c2626' : '#806321');
+      ctx.fillStyle = lens; ctx.beginPath(); ctx.arc(x, y, 23, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = lampState === 'neutral' ? 10 : 24; ctx.shadowColor = glowColor; ctx.strokeStyle = glowColor; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 25, 0, Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; roundRect(ctx, x - 54, y + 74, 108, 28, 10); ctx.fill();
+      ctx.fillStyle = '#1b3440'; ctx.font = '800 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(lampState === 'win' ? 'ACIERTO' : lampState === 'fail' ? 'FALLO' : 'EN ESPERA', x, y + 88);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawAll() {
+      drawEqualizer();
+      drawTankScene();
+      drawChart();
+    }
+
+    function loop(timestamp) {
+      const dt = Math.max(0, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+      updatePhysics(dt);
+      updateAllText();
+      drawAll();
+      requestAnimationFrame(loop);
+    }
+
+    function eqPointer(ev) {
+      const rect = eqCanvas.getBoundingClientRect();
+      return { x: (ev.clientX - rect.left) * eqCanvas.width / rect.width, y: (ev.clientY - rect.top) * eqCanvas.height / rect.height };
+    }
+
+    function chartPointer(ev) {
+      const rect = chartCanvas.getBoundingClientRect();
+      return { x: (ev.clientX - rect.left) * chartCanvas.width / rect.width, y: (ev.clientY - rect.top) * chartCanvas.height / rect.height };
+    }
+
+    function closestMarkerByX(x, layout, xFn) {
+      let best = 0, bestDist = Infinity;
+      for (let i = 0; i < MARKERS; i++) {
+        const d = Math.abs(x - xFn(i * MARK_STEP, layout));
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      return best;
+    }
+
+    eqCanvas.addEventListener('mousedown', (ev) => {
+      if (state === 'running') return;
+      const p = eqPointer(ev);
+      const L = getEqLayout();
+      let best = 0, bestDist = Infinity;
+      for (let i = 0; i < MARKERS; i++) {
+        const d = Math.abs(p.x - eqX(i, L));
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      selectMarker(best);
+      if (best !== 0) {
+        draggingEq = true;
+        setOpening(best, pctFromEqY(p.y, L));
+      }
+    });
+
+    chartCanvas.addEventListener('mousedown', (ev) => {
+      if (state === 'running') return;
+      const p = chartPointer(ev);
+      const L = getChartLayout();
+      const best = closestMarkerByX(p.x, L, chartX);
+      selectMarker(best);
+      if (best !== 0) {
+        draggingChart = true;
+        setOpening(best, pctFromChartY(p.y, L));
+      }
+    });
+
+    window.addEventListener('mousemove', (ev) => {
+      if (state === 'running') return;
+      if (draggingEq && selectedMarker !== 0) {
+        const p = eqPointer(ev);
+        setOpening(selectedMarker, pctFromEqY(p.y, getEqLayout()));
+      }
+      if (draggingChart && selectedMarker !== 0) {
+        const p = chartPointer(ev);
+        setOpening(selectedMarker, pctFromChartY(p.y, getChartLayout()));
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (draggingEq || draggingChart) playTone(230, 0.035, 0.012);
+      draggingEq = false;
+      draggingChart = false;
+    });
+
+    window.addEventListener('keydown', (ev) => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Enter', ' '].includes(ev.key)) ev.preventDefault();
+      if (state === 'running') return;
+      if (ev.key === 'Tab') selectMarker(selectedMarker + (ev.shiftKey ? -1 : 1));
+      if (ev.key === 'ArrowLeft') selectMarker(selectedMarker - 1);
+      if (ev.key === 'ArrowRight') selectMarker(selectedMarker + 1);
+      if (ev.key === 'ArrowUp') adjustOpening(ev.shiftKey ? 0.1 : 1);
+      if (ev.key === 'ArrowDown') adjustOpening(ev.shiftKey ? -0.1 : -1);
+      if ((ev.key === 'Enter' || ev.key === ' ') && state !== 'running') runProgram();
+    });
+
+    els.prevMarkerBtn.addEventListener('click', () => selectMarker(selectedMarker - 1));
+    els.nextMarkerBtn.addEventListener('click', () => selectMarker(selectedMarker + 1));
+    els.downCoarseBtn.addEventListener('click', () => adjustOpening(-1));
+    els.upCoarseBtn.addEventListener('click', () => adjustOpening(1));
+    els.downFineBtn.addEventListener('click', () => adjustOpening(-0.1));
+    els.upFineBtn.addEventListener('click', () => adjustOpening(0.1));
+    els.runBtn.addEventListener('click', runProgram);
+    els.retryBtn.addEventListener('click', () => resetAttemptState(true));
+    els.randomSetpointBtn.addEventListener('click', () => newSetpoint());
+    els.setpointSlider.addEventListener('input', () => {
+      if (state === 'running') return;
+      setpoint = clamp(parseFloat(els.setpointSlider.value), minSetpoint(), maxSetpoint());
+      attempts = [];
+      bestTime = null;
+      resetAttemptState(false);
+      setStatus('Setpoint personalizado. El historial se reinició para esta altura.');
+      updateAllText();
+      drawAll();
+    });
+    els.soundBtn.addEventListener('click', () => {
+      soundOn = !soundOn;
+      els.soundBtn.textContent = soundOn ? 'Sonido: activado' : 'Sonido: desactivado';
+      if (soundOn) playTone(520, 0.08, 0.025);
+    });
+
+    function ensureAudio() {
+      if (!soundOn) return null;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return null;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTone(freq = 300, duration = 0.08, gainValue = 0.025) {
+      if (!soundOn) return;
+      const ac = ensureAudio();
+      if (!ac) return;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(gainValue, ac.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + duration);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(ac.currentTime); osc.stop(ac.currentTime + duration + 0.02);
+    }
+
+    function init() {
+      els.setpointSlider.min = fmt(minSetpoint(), 2);
+      els.setpointSlider.max = fmt(maxSetpoint(), 2);
+      newSetpoint(1.55);
+      updateAllText();
+      drawAll();
+      requestAnimationFrame(loop);
+    }
+
+    init();
+  </script>
+</body>
+</html>
